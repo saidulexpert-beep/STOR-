@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cosmic Gold Showcase</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script> 
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script> 
+<style>
+  :root {
+    --bg-color: #0c0c0d;
+    --card-color: rgba(22, 22, 25, 0.7);
+    --text-primary: #f0f0f5;
+    --text-secondary: #a0a8c2;
+    --gold-start: #ffd700;
+    --gold-end: #f5a623;
+    --green-start: #42b883;
+    --green-end: #34e89e;
+    --status-active: #42b883;
+    --status-inactive: #f5a623;
+    --status-reject: #e74c3c;
+    --login-btn-start: #f5a623;
+    --login-btn-end: #ffd700;
+  }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    margin: 0;
+    background: linear-gradient(180deg, #111113 0%, #0c0c0d 100%);
+    background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,0.05) 1px, transparent 0);
+    background-size: 25px 25px;
+    color: var(--text-primary);
+    overflow-x: hidden;
+  }
+
+  /* Main App Container */
+  .app-container {
+    display: none; 
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 20px 60px 20px;
+    gap: 30px;
+  }
+  
+  /* --- লোডিং এবং এরর পেজ ডিজাইন --- */
+  .status-page-container {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      padding: 20px;
+      text-align: center;
+  }
+  .status-page-container h1 {
+      font-size: 28px;
+      font-weight: 800;
+      margin-bottom: 15px;
+      color: var(--gold-start);
+  }
+  .status-page-container p {
+      color: var(--text-secondary);
+      max-width: 350px;
+      margin-bottom: 40px;
+  }
+  .loader {
+    border: 4px solid rgba(255, 255, 255, 0.3);
+    border-radius: 50%;
+    border-top: 4px solid var(--gold-start);
+    width: 40px;
+    height: 40px;
+    -webkit-animation: spin 1s linear infinite;
+    animation: spin 1s linear infinite;
+    margin-bottom: 20px;
+  }
+  @-webkit-keyframes spin { 0% { -webkit-transform: rotate(0deg); } 100% { -webkit-transform: rotate(360deg); } }
+  @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+
+  /* --- Modal and Overlay (Menu only) --- */
+  .overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(12, 12, 13, 0.8);
+    backdrop-filter: blur(10px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 1000;
+    opacity: 0; visibility: hidden;
+    transition: opacity 0.4s ease, visibility 0.4s ease;
+  }
+  .overlay.active { opacity: 1; visibility: visible; }
+  .overlay-content {
+    background: var(--bg-color); border: 1px solid rgba(255, 215, 0, 0.2);
+    border-radius: 24px; padding: 30px; width: 90%; max-width: 400px;
+    text-align: center;
+    position: relative;
+  }
+  .overlay-content h2 {
+    font-size: 24px; font-weight: 700; color: var(--text-primary); margin: 0 0 20px;
+    background: linear-gradient(90deg, var(--gold-start), var(--gold-end));
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  
+  /* Menu Page & Other styles from previous version */
+  .header-section { width: 100%; max-width: 420px; display: flex; justify-content: flex-end; align-items: center; padding: 15px 0; }
+  .menu-btn { background: none; border: none; cursor: pointer; padding: 10px; z-index: 1001; }
+  .menu-btn svg { width: 28px; height: 28px; stroke: var(--text-primary); }
+  .product-card { width: 100%; max-width: 420px; background: var(--card-color); border-radius: 24px; padding: 24px; position: relative; overflow: hidden; border: 1px solid rgba(255, 215, 0, 0.2); backdrop-filter: blur(15px); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4); }
+  .features-toggle { text-align: left; margin-bottom: 16px; }
+  .features-btn { background: none; border: none; color: var(--text-secondary); font-size: 15px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 5px; width: 100%; }
+  .features-btn:hover { color: var(--gold-start); }
+  .features-btn svg { width: 14px; transition: transform 0.4s ease; }
+  .features-btn.active svg { transform: rotate(90deg); }
+  .features-content { max-height: 0; opacity: 0; overflow: hidden; transition: max-height 0.5s ease-out, opacity 0.5s ease-out, padding-top 0.5s ease-out; text-align: left; }
+  .features-content.active { max-height: 500px; opacity: 1; padding-top: 10px; }
+  .features-content ul { list-style: none; padding: 0 0 0 5px; margin: 0; }
+  .features-content li { margin-bottom: 10px; display: flex; align-items: center; color: var(--text-secondary); font-size: 15px; }
+  .features-content li::before { content: "✓"; margin-right: 12px; color: var(--gold-start); font-weight: 700; }
+  .buy-btn { width:100%; padding:16px 0; border:none; border-radius:14px; font-size:18px; background: linear-gradient(135deg, var(--gold-start), var(--gold-end)); color:#0c0c0d; font-weight:700; cursor: pointer; }
+  #menu-overlay .overlay-content { text-align: left; }
+  .close-btn { position: absolute; top: 20px; right: 20px; background: none; border: none; cursor: pointer; }
+  .close-btn svg { width: 24px; height: 24px; stroke: var(--text-secondary); }
+  .menu-profile { display: flex; flex-direction: column; align-items: center; text-align: center; border-bottom: 1px solid rgba(255, 215, 0, 0.2); padding-bottom: 20px; margin-bottom: 20px; }
+  .menu-profile .username { font-size: 20px; font-weight: 700; margin-bottom: 5px; }
+  .menu-profile .chat-id { font-size: 14px; color: var(--text-secondary); }
+  .bot-list-container h3 { text-align: center; font-size: 18px; margin-bottom: 15px; color: var(--text-secondary); }
+  .bot-list { list-style: none; padding: 0; margin: 0; max-height: 200px; overflow-y: auto; }
+  .bot-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 5px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+  .bot-item:last-child { border: none; }
+  .bot-name { font-weight: 500; }
+  .bot-status { padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; }
+  .bot-status.active { background: var(--status-active); color: #fff; }
+  .bot-status.inactive { background: var(--status-inactive); color: #0c0c0d; }
+  .bot-status.rejected { background: var(--status-reject); color: #fff; }
+  /* লগআউট বোতাম রাখা হলো, তবে Anonymous Auth এ এটি সেশন রিসেট করে */
+  #logout-btn { width: 100%; padding: 12px; border: 1px solid var(--status-reject); color: var(--status-reject); background: none; border-radius: 12px; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 25px; } 
+
+</style>
+</head>
+<body>
+
+<div id="loading-page" class="status-page-container">
+    <div class="loader"></div>
+    <h1>ডেটা লোড হচ্ছে...</h1>
+    <p>আপনার অ্যাকাউন্ট যাচাই করা হচ্ছে। অনুগ্রহ করে অপেক্ষা করুন।</p>
+</div>
+
+<div id="error-page" class="status-page-container" style="display: none;">
+    <h1 style="color: var(--status-reject);">অ্যাক্সেসDenied</h1>
+    <p>এই পরিষেবাটি অ্যাক্সেস করতে, অনুগ্রহ করে এটি **টেলিগ্রাম অ্যাপের ভেতরে** খুলুন।</p>
+</div>
+
+<div id="app-content" class="app-container">
+    <div class="header-section">
+        <button class="menu-btn" id="open-menu-btn">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" /></svg>
+        </button>
+    </div>
+    <div class="product-card">
+        <div class="details">
+            <div class="features-toggle">
+                <button class="features-btn" onclick="toggleFeatures(this)">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
+                    <span>সম্পূর্ণ ফিচারস দেখুন</span>
+                </button>
+                <div class="features-content">
+                    <ul>
+                        <li>সব Premium ফিচার আনলকড</li>
+                        <li>এক্সক্লুসিভ টেমপ্লেট লাইব্রেরি</li>
+                        <li>4K আলট্রা HD এক্সপোর্ট সাপোর্ট</li>
+                        <li>100% একটিভ এবং নিরাপদ</li>
+                        <li>কোনো ধরনের Watermark নেই</li>
+                    </ul>
+                </div>
+            </div>
+            <button class="buy-btn">BUY NOW</button>
+        </div>
+    </div>
+</div>
+
+<div id="menu-overlay" class="overlay">
+    <div class="overlay-content">
+        <button class="close-btn" id="close-menu-btn">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+        <h2>মেনু</h2>
+        <div class="menu-profile">
+            <div id="menu-username" class="username"></div>
+            <div id="menu-chat-id" class="chat-id"></div>
+        </div>
+        <div class="bot-list-container">
+            <h3>আপনার বট লিস্ট</h3>
+            <ul id="bot-list" class="bot-list"></ul>
+        </div>
+        <button id="logout-btn">লগ আউট</button> 
+    </div>
+</div>
+
+<script>
+  function toggleFeatures(btn) {
+    const content = btn.nextElementSibling;
+    btn.classList.toggle('active');
+    content.classList.toggle('active');
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    // Firebase Config (আপনার কনফিগ দিয়ে আপডেট করুন)
+    const firebaseConfig = {
+      apiKey: "AIzaSyA6JPDxbD5k1S-7bNikp6U_vFALPFl_fto",
+      authDomain: "daily-paybot.firebaseapp.com",
+      databaseURL: "https://daily-paybot-default-rtdb.firebaseio.com",
+      projectId: "daily-paybot",
+      storageBucket: "daily-paybot.appspot.com",
+      messagingSenderId: "962422978466",
+      appId: "1:962422978466:web:43a3db97932bf82766e4fb"
+    };
+
+    if (!firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+    }
+    const db = firebase.firestore();
+    const auth = firebase.auth(); // Auth initialize করা হলো
+
+    const loadingPage = document.getElementById('loading-page');
+    const errorPage = document.getElementById('error-page');
+    const appContent = document.getElementById('app-content');
+    
+    const menuOverlay = document.getElementById('menu-overlay');
+    const openMenuBtn = document.getElementById('open-menu-btn');
+    const closeMenuBtn = document.getElementById('close-menu-btn');
+    const logoutBtn = document.getElementById('logout-btn');
+
+
+    const showLoading = () => { loadingPage.style.display = 'flex'; appContent.style.display = 'none'; errorPage.style.display = 'none'; };
+    const showError = (message = 'এই পরিষেবাটি অ্যাক্সেস করতে, অনুগ্রহ করে এটি **টেলিগ্রাম অ্যাপের ভেতরে** খুলুন।') => { 
+        loadingPage.style.display = 'none'; appContent.style.display = 'none'; errorPage.style.display = 'flex';
+        document.getElementById('error-page').querySelector('p').innerHTML = message;
+    };
+    const showApp = () => { 
+        loadingPage.style.display = 'none'; 
+        appContent.style.display = 'flex'; 
+        errorPage.style.display = 'none';
+        if (window.Telegram.WebApp) {
+            window.Telegram.WebApp.ready();
+            window.Telegram.WebApp.setBackgroundColor('#111113'); 
+            window.Telegram.WebApp.setHeaderColor('bg_color');
+        }
+    };
+    
+    // Anonymous Auth-এ লগআউট মানে সেশন ক্লিয়ার করে নতুন করে শুরু করা
+    const handleLogout = async () => {
+        try {
+            await auth.signOut();
+            localStorage.removeItem('currentUser');
+            showError('আপনার সেশনটি মুছে ফেলা হয়েছে। নতুন করে শুরু করতে অ্যাপটি রিলোড করুন।');
+        } catch (error) {
+            console.error("Logout Error:", error);
+        }
+    };
+    
+    const openMenu = () => menuOverlay.classList.add('active');
+    const closeMenu = () => menuOverlay.classList.remove('active');
+
+    const populateMenu = async (user) => {
+        document.getElementById('menu-username').textContent = user.username || 'Unknown User';
+        document.getElementById('menu-chat-id').textContent = `Telegram ID: ${user.telegramId}`; // টেলিগ্রাম আইডি দেখানো হলো
+        
+        const botListEl = document.getElementById('bot-list');
+        botListEl.innerHTML = '<li>লোড হচ্ছে...</li>';
+
+        try {
+            // টেলিগ্রাম আইডি ব্যবহার করে বট লিস্ট আনা
+            const botsSnapshot = await db.collection('bots').where('ownerId', '==', user.telegramId).get(); 
+            if (botsSnapshot.empty) {
+                botListEl.innerHTML = '<li>কোনো বট পাওয়া যায়নি।</li>';
+                return;
+            }
+            botListEl.innerHTML = '';
+            botsSnapshot.forEach(doc => {
+                const bot = doc.data();
+                const statusClass = bot.status ? bot.status.toLowerCase() : 'inactive';
+                botListEl.innerHTML += `<li class="bot-item"><span class="bot-name">${bot.botName}</span><span class="bot-status ${statusClass}">${bot.status}</span></li>`;
+            });
+        } catch (error) {
+            console.error("Error fetching bots: ", error);
+            botListEl.innerHTML = '<li>বট লিস্ট আনতে সমস্যা হয়েছে।</li>';
+        }
+    };
+
+    // --- মিনি অ্যাপ ভিত্তিক অটোমেটিক Auth লজিক (Anonymous) ---
+    const checkAuth = async () => {
+        showLoading();
+        
+        let telegramId = null;
+        let username = null;
+        
+        // 1. টেলিগ্রাম ওয়েব অ্যাপ ডেটা লোড করা
+        if (window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user) {
+            const userData = window.Telegram.WebApp.initDataUnsafe.user;
+            telegramId = String(userData.id);
+            username = userData.username ? `@${userData.username}` : (userData.first_name || 'Anonymous User');
+            
+        } else {
+            showError();
+            return; 
+        }
+
+        // 2. Anonymous Auth-এর মাধ্যমে Firebase সেশন শুরু করা
+        try {
+            let authUser = auth.currentUser;
+            if (!authUser) {
+                // কোনো সেশন না থাকলে নতুন Anonymous ইউজার তৈরি করুন
+                const userCredential = await auth.signInAnonymously();
+                authUser = userCredential.user;
+            }
+
+            const firebaseUid = authUser.uid;
+
+            // 3. Firestore-এ ইউজারের টেলিগ্রাম আইডি ও অন্যান্য তথ্য সেভ করা/আপডেট করা
+            const userRef = db.collection('users').doc(telegramId);
+            await userRef.set({
+                // Firestore ID হিসেবে telegramId ব্যবহার করুন
+                telegramId: telegramId, 
+                username: username,
+                firebaseUid: firebaseUid, // Anonymous Auth UID সেভ করে রাখলে কাজে আসতে পারে
+                lastSeen: firebase.firestore.FieldValue.serverTimestamp()
+            }, { merge: true });
+
+            // 4. অ্যাপ দেখানো
+            const finalUser = { telegramId: telegramId, username: username, firebaseUid: firebaseUid };
+            localStorage.setItem('currentUser', JSON.stringify(finalUser));
+            showApp();
+            populateMenu(finalUser);
+
+        } catch (error) {
+            console.error("Authentication or Firestore Error:", error);
+            showError('আপনার অ্যাকাউন্ট যাচাই করতে সমস্যা হয়েছে। অনুগ্রহ করে ইন্টারনেট সংযোগ পরীক্ষা করুন।');
+        }
+    };
+
+    // ইভেন্ট লিসেনার সেট করা
+    logoutBtn.addEventListener('click', handleLogout);
+    openMenuBtn.addEventListener('click', openMenu);
+    closeMenuBtn.addEventListener('click', closeMenu);
+
+    // অ্যাপ চালু করা
+    checkAuth();
+  });
+</script>
+
+</body>
+</html>
